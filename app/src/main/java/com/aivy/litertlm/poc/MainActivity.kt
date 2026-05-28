@@ -6,10 +6,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+//import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+//import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.litertlm.Backend
@@ -120,6 +120,21 @@ fun LiteRTPoCScreen(cacheDir: File) {
         }
     }
 
+    fun unloadModel(){
+        try{
+            conversation?.close()
+            engine?.close()
+        }catch(e: Exception){
+            Log.e(TAG, "Unload error", e)
+        }
+        conversation = null
+        engine = null
+        isModelLoaded = false
+        isVisionReady = false
+        isImageEnabled = false
+        statusText = "모델 언로드 완료"
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -156,6 +171,7 @@ fun LiteRTPoCScreen(cacheDir: File) {
                     }
                 }
             },
+            onUnloadClicked = { unloadModel() },
             isLoading = isLoading,
             isModelLoaded = isModelLoaded,
         )

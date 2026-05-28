@@ -44,6 +44,8 @@ dependencies {
     // LiteRT-LM Android SDK
    //implementation("com.google.ai.edge.litertlm:litertlm-android:latest.release")
     implementation(libs.litertlm.android)
+    implementation(libs.androidx.exifinterface)
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)

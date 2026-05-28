@@ -20,6 +20,8 @@ import android.provider.MediaStore
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import android.graphics.Matrix
+import androidx.exifinterface.media.ExifInterface
 
 /**
  * 상태 표시 바 — TTFT, tok/s 등 성능 지표 표시
@@ -51,6 +53,7 @@ fun BackendSelector(
     selectedBackend: String,
     onBackendChanged: (String) -> Unit,
     onLoadClicked: () -> Unit,
+    onUnloadClicked: () -> Unit,
     isLoading: Boolean,
     isModelLoaded: Boolean,
 ) {
@@ -79,22 +82,28 @@ fun BackendSelector(
 
         Spacer(modifier = Modifier.weight(1f))
 
-        Button(
-            onClick = onLoadClicked,
-            enabled = !isModelLoaded && !isLoading,
-        ) {
-            if (isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("로딩 중...")
-            } else if (isModelLoaded) {
-                Text("로드 완료")
-            } else {
-                Text("모델 로드")
+        if (isModelLoaded){
+            OutlinedButton(onClick = onUnloadClicked) {
+                Text("언로드")
+            }
+        } else{
+            Button(
+                onClick = onLoadClicked,
+                enabled = !isLoading,
+            ){
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("로딩 중...")
+
+
+                }else{
+                    Text("모델 로드")
+                }
             }
         }
     }
@@ -165,7 +174,25 @@ fun InputArea(
     ) { uri: Uri? ->
         selectedBitmap = uri?.let {
             try {
-                MediaStore.Images.Media.getBitmap(context.contentResolver, it)
+                val bitmap = MediaStore.Images.Media.getBitmap(context.contentResolver, it)
+                val rotation = context.contentResolver.openInputStream(it)?.use { stream ->
+                    val exif = ExifInterface(stream)
+                    when (exif.getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )) {
+                        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                        else -> 0f
+                    }
+                } ?: 0f
+                if (rotation != 0f) {
+                    val matrix = Matrix().apply { postRotate(rotation) }
+                    Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                } else {
+                    bitmap
+                }
             } catch (e: Exception) {
                 null
             }
