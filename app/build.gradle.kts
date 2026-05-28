@@ -5,9 +5,7 @@ plugins {
 
 android {
     namespace = "com.aivy.litertlm.poc"
-    compileSdk {
-        version = release(36)
-    }
+    compileSdk =36
 
     defaultConfig {
         applicationId = "com.aivy.litertlm.poc"
@@ -44,8 +42,8 @@ kotlin{
 }
 dependencies {
     // LiteRT-LM Android SDK
-    implementation("com.google.ai.edge.litertlm:litertlm-android:latest.release")
-
+   //implementation("com.google.ai.edge.litertlm:litertlm-android:latest.release")
+    implementation(libs.litertlm.android)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
