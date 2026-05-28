@@ -51,54 +51,88 @@ fun BackendSelector(
     selectedBackend: String,
     onBackendChanged: (String) -> Unit,
     onLoadClicked: () -> Unit,
+    onUnloadClicked: () -> Unit,
+    isMtpEnabled: Boolean,
+    onMtpChanged: (Boolean) -> Unit,
     isLoading: Boolean,
     isModelLoaded: Boolean,
 ) {
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(
-                selected = selectedBackend == "GPU",
-                onClick = { onBackendChanged("GPU") },
-                enabled = !isModelLoaded && !isLoading,
-            )
-            Text("GPU", style = MaterialTheme.typography.bodyMedium)
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(
-                selected = selectedBackend == "CPU",
-                onClick = { onBackendChanged("CPU") },
-                enabled = !isModelLoaded && !isLoading,
-            )
-            Text("CPU", style = MaterialTheme.typography.bodyMedium)
-        }
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        Button(
-            onClick = onLoadClicked,
-            enabled = !isModelLoaded && !isLoading,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (isLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(
+                    selected = selectedBackend == "GPU",
+                    onClick = { onBackendChanged("GPU") },
+                    enabled = !isModelLoaded && !isLoading,
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("로딩 중...")
-            } else if (isModelLoaded) {
-                Text("로드 완료")
-            } else {
-                Text("모델 로드")
+                Text("GPU", style = MaterialTheme.typography.bodyMedium)
             }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(
+                    selected = selectedBackend == "CPU",
+                    onClick = { onBackendChanged("CPU") },
+                    enabled = !isModelLoaded && !isLoading,
+                )
+                Text("CPU", style = MaterialTheme.typography.bodyMedium)
+            }
+
+            Spacer(modifier = Modifier.weight(1f))
+
+            if (isModelLoaded) {
+                OutlinedButton(onClick = onUnloadClicked) {
+                    Text("언로드")
+                }
+            } else {
+                Button(
+                    onClick = onLoadClicked,
+                    enabled = !isLoading,
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("로딩 중...")
+                    } else {
+                        Text("모델 로드")
+                    }
+                }
+            }
+        }
+
+        // MTP 체크박스 (작게)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 4.dp),
+        ) {
+            Checkbox(
+                checked = isMtpEnabled,
+                onCheckedChange = onMtpChanged,
+                enabled = !isModelLoaded && !isLoading,
+                modifier = Modifier.size(32.dp),
+            )
+            Text(
+                "MTP (Speculative Decoding)",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (!isModelLoaded && !isLoading)
+                    MaterialTheme.colorScheme.onSurface
+                else
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+            )
         }
     }
 }
+
 
 /**
  * 응답 표시 영역 — 스크롤 가능, 텍스트 선택 가능

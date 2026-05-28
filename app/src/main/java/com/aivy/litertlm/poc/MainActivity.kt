@@ -6,10 +6,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+//import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+//import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.litertlm.Backend
@@ -29,6 +29,8 @@ import androidx.activity.enableEdgeToEdge
 import java.io.File
 import java.io.ByteArrayOutputStream
 import android.graphics.Bitmap
+import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.ExperimentalFlags
 
 private const val TAG = "AivyLiteRTPoC"
 
@@ -66,6 +68,8 @@ fun LiteRTPoCScreen(cacheDir: File) {
     var isGenerating by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var selectedBackend by remember { mutableStateOf("GPU") }
+    var isMtpEnabled by remember { mutableStateOf(false) }
+
     // Vision 관련 상태
     var isImageEnabled by remember { mutableStateOf(false) }
     var isImageReloading by remember { mutableStateOf(false) }
@@ -93,6 +97,7 @@ fun LiteRTPoCScreen(cacheDir: File) {
                     useGpu = selectedBackend == "GPU",
                     cacheDir = cacheDir,
                     enableVision = withVision,
+                    enableMtp = isMtpEnabled,
                 )
 
                 val reloadTime = System.currentTimeMillis() - startTime
@@ -105,7 +110,8 @@ fun LiteRTPoCScreen(cacheDir: File) {
                         conversation = result.conversation
                         isVisionReady = withVision
                         val visionLabel = if (withVision) " + Vision" else ""
-                        statusText = "모델 재로드 완료 ($selectedBackend$visionLabel) — ${reloadTime}ms"
+                        val mtpLabel = if (isMtpEnabled) " + MTP" else ""
+                        statusText = "모델 재로드 완료 ($selectedBackend$visionLabel$mtpLabel) — ${reloadTime}ms"
                     }
                     isImageReloading = false
                 }
@@ -119,6 +125,23 @@ fun LiteRTPoCScreen(cacheDir: File) {
             }
         }
     }
+
+    // 언로드 함수
+    fun unloadModel() {
+        try {
+            conversation?.close()
+            engine?.close()
+        } catch (e: Exception) {
+            Log.e(TAG, "Unload error", e)
+        }
+        conversation = null
+        engine = null
+        isModelLoaded = false
+        isVisionReady = false
+        isImageEnabled = false
+        statusText = "모델 언로드 완료"
+    }
+
 
     Column(
         modifier = Modifier
@@ -142,6 +165,7 @@ fun LiteRTPoCScreen(cacheDir: File) {
                         useGpu = selectedBackend == "GPU",
                         cacheDir = cacheDir,
                         enableVision = false,
+                        enableMtp = isMtpEnabled,
                     )
                     withContext(Dispatchers.Main) {
                         isLoading = false
@@ -151,12 +175,16 @@ fun LiteRTPoCScreen(cacheDir: File) {
                             engine = result.engine
                             conversation = result.conversation
                             isModelLoaded = true
-                            statusText = "모델 로드 완료 ($selectedBackend) — ${result.loadTimeMs}ms"
+                            val mtpLabel = if (isMtpEnabled) " + MTP" else ""
+                            statusText = "모델 로드 완료 ($selectedBackend$mtpLabel) — ${result.loadTimeMs}ms"
                         }
                     }
                 }
             },
+            onUnloadClicked = { unloadModel() },
+            isMtpEnabled = isMtpEnabled,
             isLoading = isLoading,
+            onMtpChanged = { isMtpEnabled = it },
             isModelLoaded = isModelLoaded,
         )
 
@@ -272,14 +300,17 @@ data class LoadResult(
     val error: String? = null,
 )
 
-private fun loadModel(useGpu: Boolean, cacheDir: File, enableVision: Boolean= false): LoadResult {
+@OptIn(ExperimentalApi::class)
+private fun loadModel(useGpu: Boolean, cacheDir: File, enableVision: Boolean= false, enableMtp: Boolean = false,): LoadResult {
     val startTime = System.currentTimeMillis()
 
     val modelPath = findModelFile()
         ?: return LoadResult(error = "모델 파일을 찾을 수 없습니다.\n/sdcard/Download/gemma-4-E2B-it.litertlm 에 모델을 넣어주세요.")
 
+    ExperimentalFlags.enableSpeculativeDecoding = enableMtp
     val backend = if (useGpu) Backend.GPU() else Backend.CPU()
-    Log.i(TAG, "Backend: $backend, Model: $modelPath")
+    //Log.i(TAG, "Backend: $backend, Model: $modelPath")
+    Log.i(TAG, "Backend: $backend, Model: $modelPath, MTP: $enableMtp")
 
     return try {
         val engineConfig = EngineConfig(
