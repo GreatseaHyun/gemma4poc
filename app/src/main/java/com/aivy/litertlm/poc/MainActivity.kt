@@ -6,10 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-//import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-//import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.litertlm.Backend
@@ -32,13 +30,39 @@ import android.graphics.Bitmap
 
 private const val TAG = "AivyLiteRTPoC"
 
-private const val SYSTEM_PROMPT =
-    "You are an expert translator." + "\n" +
-            "Your job is to translate whatever text comes in. You must translate the text, not answer questions."+
-            "If Korean text is received, translate it into both English and Chinese." +
-            "If English or Chinese text is received, translate it into Korean." +
-            "Do not use any languages other than Korean, Chinese, or English."
-
+/**
+ * 번역 모드 — 방향별 단방향 system prompt
+ */
+enum class TranslationMode(val label: String, val prompt: String) {
+    KO_EN(
+        "한국어 → 영어",
+        "You are a professional Korean-to-English translator. " +
+                "Translate every input from Korean into natural English. " +
+                "Output only the English translation, nothing else. " +
+                "Never answer questions or add commentary — if the input is a question, translate the question itself.",
+    ),
+    KO_ZH(
+        "한국어 → 중국어",
+        "You are a professional Korean-to-Chinese translator. " +
+                "Translate every input from Korean into natural Simplified Chinese. " +
+                "Output only the Chinese translation, nothing else. " +
+                "Never answer questions or add commentary — if the input is a question, translate the question itself.",
+    ),
+    EN_KO(
+        "영어 → 한국어",
+        "You are a professional English-to-Korean translator. " +
+                "Translate every input from English into natural Korean. " +
+                "Output only the Korean translation, nothing else. " +
+                "Never answer questions or add commentary — if the input is a question, translate the question itself.",
+    ),
+    ZH_KO(
+        "중국어 → 한국어",
+        "You are a professional Chinese-to-Korean translator. " +
+                "Translate every input from Chinese into natural Korean. " +
+                "Output only the Korean translation, nothing else. " +
+                "Never answer questions or add commentary — if the input is a question, translate the question itself.",
+    ),
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,6 +94,7 @@ fun LiteRTPoCScreen(cacheDir: File) {
     var isGenerating by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var selectedBackend by remember { mutableStateOf("GPU") }
+    var selectedMode by remember { mutableStateOf(TranslationMode.KO_EN) }
     // Vision 관련 상태
     var isImageEnabled by remember { mutableStateOf(false) }
     var isImageReloading by remember { mutableStateOf(false) }
@@ -81,13 +106,12 @@ fun LiteRTPoCScreen(cacheDir: File) {
         scrollState.animateScrollTo(scrollState.maxValue)
     }
 
-    // Engine 재로드 함수
+    // Engine 재로드 함수 (Vision 토글 시)
     fun reloadEngine(withVision: Boolean) {
         isImageReloading = true
         scope.launch(Dispatchers.Default) {
             val startTime = System.currentTimeMillis()
             try {
-                // 기존 리소스 해제
                 conversation?.close()
                 engine?.close()
                 conversation = null
@@ -97,6 +121,7 @@ fun LiteRTPoCScreen(cacheDir: File) {
                     useGpu = selectedBackend == "GPU",
                     cacheDir = cacheDir,
                     enableVision = withVision,
+                    systemPrompt = selectedMode.prompt,
                 )
 
                 val reloadTime = System.currentTimeMillis() - startTime
@@ -124,11 +149,29 @@ fun LiteRTPoCScreen(cacheDir: File) {
         }
     }
 
-    fun unloadModel(){
-        try{
+    // Conversation만 재생성 — 모드 전환/초기화 공용 (Engine 유지)
+    fun recreateConversation(mode: TranslationMode, statusMessage: String) {
+        val eng = engine ?: return
+        try {
+            conversation?.close()
+            conversation = eng.createConversation(
+                ConversationConfig(
+                    samplerConfig = SamplerConfig(topK = 64, topP = 0.95, temperature = 1.0),
+                    systemInstruction = Contents.of(Content.Text(mode.prompt)),
+                )
+            )
+            statusText = statusMessage
+        } catch (e: Exception) {
+            Log.e(TAG, "Conversation recreate failed", e)
+            statusText = "전환 실패: ${e.message}"
+        }
+    }
+
+    fun unloadModel() {
+        try {
             conversation?.close()
             engine?.close()
-        }catch(e: Exception){
+        } catch (e: Exception) {
             Log.e(TAG, "Unload error", e)
         }
         conversation = null
@@ -161,6 +204,7 @@ fun LiteRTPoCScreen(cacheDir: File) {
                         useGpu = selectedBackend == "GPU",
                         cacheDir = cacheDir,
                         enableVision = false,
+                        systemPrompt = selectedMode.prompt,
                     )
                     withContext(Dispatchers.Main) {
                         isLoading = false
@@ -170,7 +214,7 @@ fun LiteRTPoCScreen(cacheDir: File) {
                             engine = result.engine
                             conversation = result.conversation
                             isModelLoaded = true
-                            statusText = "모델 로드 완료 ($selectedBackend) — ${result.loadTimeMs}ms"
+                            statusText = "모델 로드 완료 ($selectedBackend, ${selectedMode.label}) — ${result.loadTimeMs}ms"
                         }
                     }
                 }
@@ -178,6 +222,20 @@ fun LiteRTPoCScreen(cacheDir: File) {
             onUnloadClicked = { unloadModel() },
             isLoading = isLoading,
             isModelLoaded = isModelLoaded,
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // 번역 모드 선택 — Conversation만 재생성하므로 즉시 전환
+        ModeSelector(
+            selectedMode = selectedMode,
+            onModeChanged = { mode ->
+                selectedMode = mode
+                if (isModelLoaded) {
+                    recreateConversation(mode, "모드 전환: ${mode.label} (대화 초기화됨)")
+                }
+            },
+            enabled = !isGenerating && !isImageReloading && !isLoading,
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -195,14 +253,14 @@ fun LiteRTPoCScreen(cacheDir: File) {
         InputArea(
             inputText = inputText,
             onInputChanged = { inputText = it },
-            onSendClicked = {bitmap ->
+            onSendClicked = { bitmap ->
                 val input = inputText.trim()
                 if (input.isEmpty() || conversation == null) return@InputArea
 
                 inputText = ""
                 isGenerating = true
                 val imageLabel = if (bitmap != null) " [이미지 첨부: ${bitmap.width}×${bitmap.height}]" else ""
-                responseText += "\n\n[나] $input\n[AI] "
+                responseText += "\n\n[나] $input$imageLabel\n[AI] "
 
                 val startTime = System.currentTimeMillis()
                 var firstTokenTime: Long? = null
@@ -251,21 +309,8 @@ fun LiteRTPoCScreen(cacheDir: File) {
                 )
             },
             onResetClicked = {
-                val eng = engine ?: return@InputArea
-                try {
-                    conversation?.close()
-                    conversation = eng.createConversation(
-                        ConversationConfig(
-                            samplerConfig = SamplerConfig(topK = 64, topP = 0.95, temperature = 1.0),
-                            systemInstruction =Contents.of(Content.Text(SYSTEM_PROMPT)),
-                        )
-                    )
-                    responseText = ""
-                    statusText = "대화 초기화 완료"
-                } catch (e: Exception) {
-                    Log.e(TAG, "Reset failed", e)
-                    statusText = "초기화 실패: ${e.message}"
-                }
+                recreateConversation(selectedMode, "대화 초기화 완료")
+                responseText = ""
             },
             onImageToggled = { checked ->
                 isImageEnabled = checked
@@ -292,7 +337,12 @@ data class LoadResult(
     val error: String? = null,
 )
 
-private fun loadModel(useGpu: Boolean, cacheDir: File, enableVision: Boolean= false): LoadResult {
+private fun loadModel(
+    useGpu: Boolean,
+    cacheDir: File,
+    enableVision: Boolean = false,
+    systemPrompt: String,
+): LoadResult {
     val startTime = System.currentTimeMillis()
 
     val modelPath = findModelFile()
@@ -318,7 +368,7 @@ private fun loadModel(useGpu: Boolean, cacheDir: File, enableVision: Boolean= fa
         val conversation = engine.createConversation(
             ConversationConfig(
                 samplerConfig = SamplerConfig(topK = 64, topP = 0.95, temperature = 1.0),
-                systemInstruction = Contents.of(Content.Text(SYSTEM_PROMPT)),
+                systemInstruction = Contents.of(Content.Text(systemPrompt)),
             )
         )
 
@@ -357,7 +407,7 @@ fun Bitmap.toPngByteArray(): ByteArray {
 }
 
 
-private fun resizeIfNeeded(bitmap: Bitmap, maxDimension: Int= 1280): Bitmap {
+private fun resizeIfNeeded(bitmap: Bitmap, maxDimension: Int = 1280): Bitmap {
     val width = bitmap.width
     val height = bitmap.height
     val longerSide = maxOf(width, height)
@@ -365,5 +415,5 @@ private fun resizeIfNeeded(bitmap: Bitmap, maxDimension: Int= 1280): Bitmap {
     if (longerSide <= maxDimension) return bitmap
     //너무 크면 줄이기
     val scale = maxDimension.toFloat() / longerSide
-    return Bitmap.createScaledBitmap( bitmap, (width * scale).toInt(), (height * scale).toInt(), true)
+    return Bitmap.createScaledBitmap(bitmap, (width * scale).toInt(), (height * scale).toInt(), true)
 }

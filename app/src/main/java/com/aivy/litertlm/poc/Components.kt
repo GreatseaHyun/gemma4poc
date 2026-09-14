@@ -46,6 +46,51 @@ fun StatusBar(statusText: String) {
 }
 
 /**
+ * 번역 모드 선택 드롭다운
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ModeSelector(
+    selectedMode: TranslationMode,
+    onModeChanged: (TranslationMode) -> Unit,
+    enabled: Boolean,
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { if (enabled) expanded = it },
+    ) {
+        OutlinedTextField(
+            value = selectedMode.label,
+            onValueChange = {},
+            readOnly = true,
+            enabled = enabled,
+            label = { Text("번역 모드") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .menuAnchor()
+                .fillMaxWidth(),
+            textStyle = MaterialTheme.typography.bodyMedium,
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            TranslationMode.entries.forEach { mode ->
+                DropdownMenuItem(
+                    text = { Text(mode.label) },
+                    onClick = {
+                        expanded = false
+                        if (mode != selectedMode) onModeChanged(mode)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
  * 백엔드 선택 (GPU / CPU) + 모델 로드 버튼
  */
 @Composable
@@ -82,15 +127,15 @@ fun BackendSelector(
 
         Spacer(modifier = Modifier.weight(1f))
 
-        if (isModelLoaded){
+        if (isModelLoaded) {
             OutlinedButton(onClick = onUnloadClicked) {
                 Text("언로드")
             }
-        } else{
+        } else {
             Button(
                 onClick = onLoadClicked,
                 enabled = !isLoading,
-            ){
+            ) {
                 if (isLoading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
@@ -99,9 +144,7 @@ fun BackendSelector(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("로딩 중...")
-
-
-                }else{
+                } else {
                     Text("모델 로드")
                 }
             }
@@ -272,8 +315,6 @@ fun InputArea(
                 ) {
                     Text(if (selectedBitmap != null) "변경" else "선택", fontSize = 13.sp)
                 }
-
-
             }
         }
         if (isImageEnabled && isVisionReady && !isImageReloading && selectedBitmap != null) {
@@ -291,10 +332,6 @@ fun InputArea(
                 )
             }
         }
-
-
-
-
 
         // 버튼 행
         Row(
