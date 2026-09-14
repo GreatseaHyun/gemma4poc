@@ -33,8 +33,12 @@ import android.graphics.Bitmap
 private const val TAG = "AivyLiteRTPoC"
 
 private const val SYSTEM_PROMPT =
-    "You are a helpful assistant. Keep your answers concise. " +
-            "You must respond in Korean when asked in Korean."
+    "You are an expert translator." + "\n" +
+            "Your job is to translate whatever text comes in. You must translate the text, not answer questions."+
+            "If Korean text is received, translate it into both English and Chinese." +
+            "If English or Chinese text is received, translate it into Korean." +
+            "Do not use any languages other than Korean, Chinese, or English."
+
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

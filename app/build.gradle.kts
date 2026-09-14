@@ -42,7 +42,7 @@ kotlin{
 }
 dependencies {
     // LiteRT-LM Android SDK
-   //implementation("com.google.ai.edge.litertlm:litertlm-android:latest.release")
+   
     implementation(libs.litertlm.android)
     implementation(libs.androidx.exifinterface)
 
