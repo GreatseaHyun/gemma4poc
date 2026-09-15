@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
@@ -84,6 +86,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun LiteRTPoCScreen(cacheDir: File) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    val ttsManager = remember { StreamingTtsManager(context) }
+    DisposableEffect(Unit) {
+        onDispose { ttsManager.shutdown() }
+    }
 
     var engine by remember { mutableStateOf<Engine?>(null) }
     var conversation by remember { mutableStateOf<Conversation?>(null) }
@@ -168,7 +176,9 @@ fun LiteRTPoCScreen(cacheDir: File) {
     }
 
     fun unloadModel() {
+
         try {
+            ttsManager.stop()
             conversation?.close()
             engine?.close()
         } catch (e: Exception) {
@@ -214,6 +224,7 @@ fun LiteRTPoCScreen(cacheDir: File) {
                             engine = result.engine
                             conversation = result.conversation
                             isModelLoaded = true
+                            ttsManager.setLanguage(selectedMode.outputLocale)
                             statusText = "모델 로드 완료 ($selectedBackend, ${selectedMode.label}) — ${result.loadTimeMs}ms"
                         }
                     }
@@ -227,16 +238,33 @@ fun LiteRTPoCScreen(cacheDir: File) {
         Spacer(modifier = Modifier.height(8.dp))
 
         // 번역 모드 선택 — Conversation만 재생성하므로 즉시 전환
-        ModeSelector(
-            selectedMode = selectedMode,
-            onModeChanged = { mode ->
-                selectedMode = mode
-                if (isModelLoaded) {
-                    recreateConversation(mode, "모드 전환: ${mode.label} (대화 초기화됨)")
-                }
-            },
-            enabled = !isGenerating && !isImageReloading && !isLoading,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(modifier = Modifier.weight(1f)) {
+                ModeSelector(
+                    selectedMode = selectedMode,
+                    onModeChanged = { mode ->
+                        selectedMode = mode
+                        ttsManager.stop()
+                        val voiceOk = ttsManager.setLanguage(mode.outputLocale)
+                        if (isModelLoaded) {
+                            val voiceWarn = if (!voiceOk) " / TTS voice 없음" else ""
+                            recreateConversation(mode, "모드 전환: ${mode.label} (대화 초기화됨)$voiceWarn")
+                        }
+                    },
+                    enabled = !isGenerating && !isImageReloading && !isLoading,
+                )
+            }
+            OutlinedButton(
+                onClick = { ttsManager.replay() },
+                enabled = !isGenerating,
+            ) {
+                Text("다시 듣기")
+            }
+        }
 
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -259,6 +287,7 @@ fun LiteRTPoCScreen(cacheDir: File) {
 
                 inputText = ""
                 isGenerating = true
+                ttsManager.startResponse()
                 val imageLabel = if (bitmap != null) " [이미지 첨부: ${bitmap.width}×${bitmap.height}]" else ""
                 responseText += "\n\n[나] $input$imageLabel\n[AI] "
 
@@ -286,6 +315,7 @@ fun LiteRTPoCScreen(cacheDir: File) {
 
                             val text = message.toString()
                             responseText += text
+                            ttsManager.onToken(text)
                         }
 
                         override fun onDone() {
@@ -295,6 +325,7 @@ fun LiteRTPoCScreen(cacheDir: File) {
 
                             Log.i(TAG, "PERF | TTFT: ${ttft}ms | tok/s: ${"%.1f".format(tokPerSec)} | tokens: $tokenCount")
                             statusText = "TTFT: ${ttft}ms | ${"%.1f".format(tokPerSec)} tok/s | ${tokenCount} tokens"
+                            ttsManager.onDone()
                             isGenerating = false
                         }
 
@@ -302,6 +333,7 @@ fun LiteRTPoCScreen(cacheDir: File) {
                             Log.e(TAG, "Inference error", throwable)
                             statusText = "오류: ${throwable.message}"
                             responseText += "\n[오류] ${throwable.message}"
+                            ttsManager.stop()
                             isGenerating = false
                         }
                     },
@@ -309,6 +341,7 @@ fun LiteRTPoCScreen(cacheDir: File) {
                 )
             },
             onResetClicked = {
+                ttsManager.stop()
                 recreateConversation(selectedMode, "대화 초기화 완료")
                 responseText = ""
             },
